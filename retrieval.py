@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 
@@ -69,3 +70,88 @@ def load_chunks(manual_dir: Path) -> list[dict]:
         chunks.extend(chunk_manual(file_path.name, text))
 
     return chunks
+
+
+def bigrams(text: str) -> set[str]:
+    """Lowercase, remove whitespace, and return every 2-character window."""
+    text = "".join(text.lower().split())
+    return {text[i : i + 2] for i in range(len(text) - 1)}
+
+
+def search_chunks(
+    query: str,
+    chunks: list[dict],
+    top_k: int = 3,
+) -> list[dict]:
+    """Rank chunks by the number of shared bigrams."""
+    query_bigrams = bigrams(query)
+    results = []
+
+    if not query_bigrams:
+        return []
+
+    for chunk in chunks:
+        searchable_text = f"{chunk['file']} {chunk['heading']} {chunk['text']}"
+        chunk_bigrams = bigrams(searchable_text)
+        score = len(query_bigrams & chunk_bigrams)
+
+        if score > 0:
+            results.append(
+                {
+                    "file": chunk["file"],
+                    "heading": chunk["heading"],
+                    "score": score,
+                    "text": chunk["text"],
+                }
+            )
+
+    results.sort(key=lambda result: result["score"], reverse=True)
+    return results[:top_k]
+
+
+def search_chunks_weighted(
+    query: str,
+    chunks: list[dict],
+    top_k: int = 3,
+) -> list[dict]:
+    """Rank chunks using bigram overlap weighted by rarity."""
+    query_bigrams = bigrams(query)
+
+    if not query_bigrams or not chunks:
+        return []
+
+    chunk_bigrams_list = [
+        bigrams(f"{chunk['file']} {chunk['heading']} {chunk['text']}")
+        for chunk in chunks
+    ]
+
+    document_frequency = {}
+
+    for chunk_bigrams in chunk_bigrams_list:
+        for bigram in chunk_bigrams:
+            document_frequency[bigram] = document_frequency.get(bigram, 0) + 1
+
+    total_chunks = len(chunks)
+    results = []
+
+    for chunk, chunk_bigrams in zip(chunks, chunk_bigrams_list):
+        shared_bigrams = query_bigrams & chunk_bigrams
+
+        score = sum(
+            math.log(total_chunks / document_frequency[bigram])
+            for bigram in shared_bigrams
+            if document_frequency.get(bigram, 0) > 0
+        )
+
+        if score > 0:
+            results.append(
+                {
+                    "file": chunk["file"],
+                    "heading": chunk["heading"],
+                    "score": score,
+                    "text": chunk["text"],
+                }
+            )
+
+    results.sort(key=lambda result: result["score"], reverse=True)
+    return results[:top_k]

@@ -12,9 +12,10 @@
 - Cost so far: $0.00003210
 - Problems found: asked a question about the weather, and the model replied it did not have access, however this is an expected response.
 
-## 2026/12/21: Phase 2, tool calling and the agent loop
+## Phase 3: manuals and retrieval (done)
 
-- Built: `search_manual` and `read_manual` tools, with a path-traversal check and tests. Wrote the agent loop in `agent.py` (max 5 steps, Pydantic validation of tool arguments, tool errors returned as text, source file shown). Tested the loop without the API using a fake client.
-- Learned: the model never runs code, it only asks for a tool call, and my program runs the tool and returns the result. The model's output is untrusted input, so arguments and filenames must be validated. Results vary between runs and `temperature` isn't available, so tests have to check rules, not exact text.
-- Cost so far: $0.00017670
-- Problems found: the first live answer silently dropped the restart step and was cut off at 800 tokens. Fixed with a prompt change and `max_tokens=1200`. This becomes an eval case ("the answer must contain the restart command").
+- Built: Search by character bigrams, with a rarity-weighted version, because Japanese has no spaces between words. `retrieval_eval.py`: 10 fixed questions, one per manual. `search_manual` in the agent now uses the weighted search and returns up to 3 different files
+- Learned: A rare bigram is not always a meaningful one: grammar fragments such as `めに` got high weights. A bigram found in every chunk has weight `log(1) = 0`. Other top-1 failures came from vocabulary differences and from topics shared by two manuals. 10 questions is a small sample, so these numbers are a signal, not a measurement.
+- Cost so far: $0.0008
+
+- Problems found: The model omitted that deleting a file in use by a running process may not free disk space. This will be tested in a future phase.

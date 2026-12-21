@@ -1,4 +1,10 @@
-from retrieval import chunk_manual, load_chunks
+from retrieval import (
+    chunk_manual,
+    load_chunks,
+    bigrams,
+    search_chunks,
+    search_chunks_weighted,
+)
 
 
 def test_chunk_manual_splits_sections():
@@ -138,3 +144,85 @@ Instructions.
     assert len(chunks) == 2
     assert chunks[0]["heading"] == "## 前提"
     assert chunks[1]["heading"] == "## 手順"
+
+
+def test_bigrams_returns_character_pairs():
+    assert bigrams("再起動") == {"再起", "起動"}
+
+
+def test_bigrams_removes_whitespace():
+    assert bigrams("再 起\n動") == {"再起", "起動"}
+
+
+def test_bigrams_one_character_returns_empty_set():
+    assert bigrams("再") == set()
+
+
+def test_restart_chunk_ranks_above_unrelated_chunk():
+    chunks = [
+        {
+            "file": "database.md",
+            "heading": "## バックアップ",
+            "text": "データベースのバックアップを確認する。",
+        },
+        {
+            "file": "server_restart.md",
+            "heading": "## 手順",
+            "text": "Webサービスを再起動する。",
+        },
+    ]
+
+    results = search_chunks("再起動", chunks)
+
+    assert results[0]["file"] == "server_restart.md"
+
+
+def test_long_japanese_query_finds_restart_chunk():
+    chunks = [
+        {
+            "file": "server_restart.md",
+            "heading": "## 手順",
+            "text": "Webアプリケーションのサービスを再起動する。",
+        },
+        {
+            "file": "backup_restore.md",
+            "heading": "## 手順",
+            "text": "バックアップからデータを復元する。",
+        },
+    ]
+
+    results = search_chunks("サーバー再起動の手順を教えて", chunks)
+
+    assert results
+    assert results[0]["file"] == "server_restart.md"
+
+
+def test_rare_shared_bigram_ranks_above_common_bigram():
+    chunks = [
+        {"file": "rare.md", "heading": "", "text": "再起 起動"},
+        {"file": "common_a.md", "heading": "", "text": "起動"},
+        {"file": "common_b.md", "heading": "", "text": "起動"},
+    ]
+
+    results = search_chunks_weighted("再起 起動", chunks)
+
+    assert results[0]["file"] == "rare.md"
+    assert results[0]["score"] > 0
+
+
+def test_rare_shared_bigram_ranks_above_common_bigrams():
+    chunks = [
+        {"file": "1.md", "heading": "", "text": "xy"},
+        {"file": "2.md", "heading": "", "text": "ab-cd"},
+        {"file": "3.md", "heading": "", "text": "ab-cd"},
+        {"file": "4.md", "heading": "", "text": "ab-cd"},
+        {"file": "5.md", "heading": "", "text": "zz"},
+    ]
+
+    query = "xy ab cd"
+
+    simple_results = search_chunks(query, chunks)
+    weighted_results = search_chunks_weighted(query, chunks)
+
+    assert simple_results[0]["file"] == "2.md"
+    assert weighted_results[0]["file"] == "1.md"

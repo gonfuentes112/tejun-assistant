@@ -1,29 +1,49 @@
 from pathlib import Path
 
+from retrieval import load_chunks, search_chunks_weighted
+
 MANUAL_DIR = Path("manuals")
 
 
 def search_manual(query: str) -> list[dict]:
-    """Find manuals mentioning the words in query. Return up to 3 results."""
-    words = query.lower().split()
-    results = []
+    """Find relevant manuals using weighted bigram retrieval. Return up to 3 unique files."""
+    chunks = load_chunks(MANUAL_DIR)
 
-    for file_path in MANUAL_DIR.glob("*.md"):
-        text = file_path.read_text(encoding="utf-8")
-        lines = text.splitlines()
+    results = search_chunks_weighted(
+        query,
+        chunks,
+        top_k=len(chunks),
+    )
 
-        text_lower = text.lower()
-        hits = sum(text_lower.count(word) for word in words)
+    matches = []
+    seen_files = set()
 
-        if hits > 0:
-            snippet = next(
-                (line for line in lines if any(word in line.lower() for word in words)),
-                "",
-            )
+    for result in results:
+        filename = result["file"]
 
-            results.append({"file": file_path.name, "hits": hits, "snippet": snippet})
+        if filename in seen_files:
+            continue
 
-    return sorted(results, key=lambda r: r["hits"], reverse=True)[:3]
+        seen_files.add(filename)
+
+        snippet = next(
+            (line.strip() for line in result["text"].splitlines() if line.strip()),
+            "",
+        )
+
+        matches.append(
+            {
+                "file": filename,
+                "heading": result["heading"],
+                "hits": result["score"],
+                "snippet": snippet,
+            }
+        )
+
+        if len(matches) == 3:
+            break
+
+    return matches
 
 
 def read_manual(filename: str) -> str:
